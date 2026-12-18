@@ -1,0 +1,46 @@
+name: TaoPreflight
+description: Evidence-linked launch-readiness audit for a Bittensor subnet repo. No keys, no network.
+inputs:
+  path:
+    description: Path to the subnet repository to audit
+    required: false
+    default: "."
+  min-score:
+    description: Fail the job if the score is below this (0 disables the gate)
+    required: false
+    default: "0"
+  format:
+    description: Report format (md, json, sarif, html)
+    required: false
+    default: "md"
+  out:
+    description: File to write the report to
+    required: false
+    default: "taopreflight-report.md"
+outputs:
+  score:
+    description: TaoPreflight score out of 100
+    value: ${{ steps.audit.outputs.score }}
+runs:
+  using: composite
+  steps:
+    - id: audit
+      shell: bash
+      env:
+        TP_PATH: ${{ inputs.path }}
+        TP_MIN: ${{ inputs.min-score }}
+        TP_FORMAT: ${{ inputs.format }}
+        TP_OUT: ${{ inputs.out }}
+      run: |
+        set +e
+        export PYTHONPATH="$GITHUB_ACTION_PATH${PYTHONPATH:+:$PYTHONPATH}"
+        python3 -m taopreflight "$TP_PATH" --format json > "$RUNNER_TEMP/taopreflight.json"
+        python3 -m taopreflight "$TP_PATH" \
+          --format "$TP_FORMAT" --out "$TP_OUT" --min-score "$TP_MIN"
+        code=$?
+        score=$(python3 -c "import json,os; print(json.load(open(os.environ['RUNNER_TEMP']+'/taopreflight.json'))['score'])" 2>/dev/null || echo "")
+        echo "score=$score" >> "$GITHUB_OUTPUT"
+        if [ -n "$GITHUB_STEP_SUMMARY" ] && [ "$TP_FORMAT" = "md" ]; then
+          cat "$TP_OUT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $code
