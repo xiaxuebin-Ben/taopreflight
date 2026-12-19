@@ -57,7 +57,7 @@ class Report:
             b["possible"] += c.weight
         return {
             "tool": "taopreflight",
-            "version": "1.2.0",
+            "version": "1.3.0",
             "target": self.target,
             "score": round(self.score, 1),
             "grade": self.grade,
@@ -233,47 +233,130 @@ class Auditor:
 
     def _structural(self):
         """AST checks: structure, not keywords. A README saying 'timeout'
-        or 'scoring' earns nothing here; the call graph must show it."""
+        or 'scoring' earns nothing here; the call graph must show it.
+
+        AST-01 tracks scoring provenance through the shapes real subnet
+        code uses (calibrated on the 2026-12-18 real-repo benchmark):
+        tuple unpacking, attribute access (plan.normalized_weights),
+        weight-building calls (normalize / process_weights / standings),
+        and one level of submit wrappers (_submit_weights, chain.set_weights).
+        AST-02 accepts timeout evidence where modern validators put it:
+        dendrite/query calls, HTTP client construction or verbs,
+        ClientTimeout/Timeout objects, asyncio.wait_for, process/thread
+        join/wait, and socket settimeout. Test files are excluded from
+        both: a timeout in a test does not bound a miner query.
+        """
         cat = "Incentive & gaming safety"
-        score_names = {"score", "reward", "get_rewards", "compute_score", "scores", "rewards"}
+        score_re = re.compile(
+            r"(score|reward|standing|ranking|rating|evaluat|assess|grade|"
+            r"normalize|normalise|softmax|process_weights|weights?_to_|"
+            r"build_weights|allocate\w*weights|weight_projection|projection)",
+            re.IGNORECASE)
+        sink_re = re.compile(
+            r"^(set_weights|_?submit_weights|push_weights|send_weights|"
+            r"commit_weights|reveal_weights)$")
+        http_re = re.compile(
+            r"^(AsyncClient|Client|ClientSession|Session|get|post|put|patch|"
+            r"delete|head|request|urlopen|open)$")
         feeds = timeout_hit = const_weights = None
         saw_set_weights = False
+
+        def names_in(node):
+            return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+        def attrs_in(node):
+            return {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+
+        def targets_of(t):
+            if isinstance(t, ast.Name):
+                return {t.id}
+            if isinstance(t, (ast.Tuple, ast.List)):
+                out = set()
+                for e in t.elts:
+                    out |= targets_of(e)
+                return out
+            return set()
+
         for rel, tree in self._ast_trees():
-            # variables derived from scoring calls / score variables
-            derived = set(score_names)
+            base = Path(rel).name.lower()
+            if (base.startswith("test_") or base.endswith("_test.py")
+                    or "/tests/" in f"/{rel}" or rel.startswith(".github/")
+                    or "/scripts/" in f"/{rel}"):
+                continue
+            # --- provenance: iterate to fixpoint over assignments ---
+            derived = {"score", "scores", "reward", "rewards"}
+            assigns = []
             for node in ast.walk(tree):
                 if isinstance(node, ast.Assign):
-                    src = ast.dump(node.value)
-                    if any(n in src for n in score_names):
-                        for t in node.targets:
-                            if isinstance(t, ast.Name):
-                                derived.add(t.id)
+                    assigns.append((set().union(*(targets_of(t) for t in node.targets))
+                                    if node.targets else set(), node.value))
+                elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and node.value is not None:
+                    assigns.append((targets_of(node.target), node.value))
+                elif isinstance(node, ast.For):
+                    assigns.append((targets_of(node.target), node.iter))
+            for _ in range(6):
+                grew = False
+                for targets, value in assigns:
+                    if not targets or targets <= derived:
+                        continue
+                    src_names = names_in(value)
+                    src_attrs = attrs_in(value)
+                    call_names = {
+                        (n.func.attr if isinstance(n.func, ast.Attribute)
+                         else getattr(n.func, "id", ""))
+                        for n in ast.walk(value) if isinstance(n, ast.Call)}
+                    if (src_names & derived
+                            or any(score_re.search(n) for n in src_names | src_attrs | call_names)
+                            or any(re.search(r"(score|reward|normalized_weights|weights_by_hotkey|standing)", a, re.I)
+                                   for a in src_attrs)):
+                        if not targets <= derived:
+                            derived |= targets
+                            grew = True
+                if not grew:
+                    break
+            # --- sinks and timeouts ---
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
                     continue
                 fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-                if fname in {"query", "forward", "dendrite"} or "query" in fname:
-                    for kw in node.keywords:
-                        if kw.arg == "timeout":
-                            timeout_hit = f"{rel}:{node.lineno} timeout= passed to {fname}()"
-                if fname == "set_weights":
+                kw_names = {kw.arg for kw in node.keywords if kw.arg}
+                if not timeout_hit and "timeout" in kw_names and (
+                        fname in {"query", "forward", "dendrite"} or "query" in fname
+                        or http_re.match(fname)
+                        or fname in {"wait_for", "wait", "join", "communicate"}):
+                    timeout_hit = f"{rel}:{node.lineno} timeout= passed to {fname}()"
+                if not timeout_hit and fname in {"ClientTimeout", "Timeout"} and (
+                        kw_names & {"total", "connect", "read", "write", "pool"}
+                        or node.args):
+                    timeout_hit = f"{rel}:{node.lineno} {fname}() timeout object constructed"
+                if not timeout_hit and fname == "settimeout" and node.args:
+                    timeout_hit = f"{rel}:{node.lineno} socket settimeout() called"
+                if sink_re.match(fname):
                     saw_set_weights = True
-                    arg_src = " ".join(ast.dump(a) for a in node.args + [k.value for k in node.keywords])
-                    if any(f"id='{n}'" in arg_src or f'"{n}"' in arg_src for n in derived):
-                        feeds = f"{rel}:{node.lineno} set_weights argument derives from scoring"
-                    for a in node.args + [k.value for k in node.keywords]:
+                    arg_nodes = list(node.args) + [k.value for k in node.keywords]
+                    arg_names = set().union(*(names_in(a) for a in arg_nodes)) if arg_nodes else set()
+                    arg_attrs = set().union(*(attrs_in(a) for a in arg_nodes)) if arg_nodes else set()
+                    if not feeds and (arg_names & derived
+                                      or any(re.search(r"(score|reward|normalized_weights|weights_by_hotkey|standing)", a, re.I)
+                                             for a in arg_attrs)):
+                        feeds = f"{rel}:{node.lineno} {fname}() argument derives from scoring"
+                    for a in arg_nodes:
                         if isinstance(a, (ast.List, ast.Tuple)) and a.elts and all(
                                 isinstance(e, ast.Constant) for e in a.elts):
+                            # single-UID burn (weights=[1.0] to a burn UID)
+                            # is an ops mechanism, not hardcoded miner weights
+                            if len(a.elts) == 1 and "burn" in self.text.get(rel, "").lower():
+                                continue
                             const_weights = f"{rel}:{node.lineno} literal weight list in AST"
         self.add("AST-01", cat, "Scoring output actually feeds set_weights (AST)", 4,
                  "pass" if feeds else "fail",
                  feeds or ("set_weights found but its argument does not derive from scoring"
                            if saw_set_weights else "no set_weights call in parsed Python"),
                  "Compute weights from measured scores in code, not only in docs.")
-        self.add("AST-02", cat, "Timeout actually passed to miner query (AST)", 3,
+        self.add("AST-02", cat, "Timeout actually bounds miner/HTTP work (AST)", 3,
                  "pass" if timeout_hit else "fail",
-                 timeout_hit or "no timeout= keyword on a query/forward call",
-                 "Pass timeout= to the dendrite/query call; mentioning timeout in docs is not enough.")
+                 timeout_hit or "no timeout= on a query/HTTP/async/process call",
+                 "Pass timeout= to the query or HTTP client; mentioning timeout in docs is not enough.")
         self.add("AST-03", cat, "No literal weight vector in AST", 3,
                  "fail" if const_weights else "pass",
                  const_weights or "no constant list passed to set_weights",
@@ -406,7 +489,7 @@ def render_sarif(rep: Report) -> str:
     return json.dumps({
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.2.0"}},
+        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.3.0"}},
                   "results": results}],
     }, indent=2)
 
@@ -452,6 +535,6 @@ code{{word-break:break-all}} footer{{color:#555;font-size:.9rem}}
 <table><tr><th>Category</th><th>Earned</th><th>Possible</th></tr>{cat_rows}</table>
 <h2>Findings (failures first)</h2>
 <table><tr><th>Status</th><th>ID</th><th>Check</th><th>Points</th><th>Evidence</th><th>Fix</th></tr>{rows}</table>
-<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.2.0; no keys, no network.</footer>
+<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.3.0; no keys, no network.</footer>
 </body></html>
 """

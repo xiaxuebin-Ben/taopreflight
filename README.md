@@ -1,4 +1,4 @@
-# TaoPreflight v1.2 — 35-check Bittensor subnet launch auditor, evidence-linked score, SARIF + CI gate, $0 no-key
+# TaoPreflight v1.3 — 35-check Bittensor subnet launch auditor, evidence-linked score, SARIF + CI gate, $0 no-key
 
 **Problem.** A subnet launch locks in an incentive mechanism and asks miners
 to spend registration TAO and hardware. Most launch failures a reviewer can
@@ -52,10 +52,10 @@ No pre-existing code. MIT licensed. Demo video and pitch: see PLAN.md.
 
 ## Roadmap
 
-- V2 (in progress, 2026-12-18): AST structural checks done (scoring feeds
-  set_weights, timeout actually passed, no literal weights); fixture and
-  pattern-definition false positives fixed. Next: benchmark against real
-  public subnet repos and publish dated scores.
+- V2 (done, 2026-12-19): AST structural checks (scoring feeds set_weights,
+  timeout actually passed, no literal weights), calibrated on 8 real subnet
+  repos — see BENCHMARK.md. Provenance follows tuple unpacking, attribute
+  weights, and submit wrappers; timeouts count on HTTP/async/process calls.
 - V3 (started 2026-12-18): GitHub Action (`action.yml`, composite, score
   output + step summary) and self-contained HTML report done; diff mode next.
   Usage in a subnet repo:

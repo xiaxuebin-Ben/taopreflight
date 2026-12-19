@@ -1,4 +1,6 @@
 # Changelog
+## 1.3.0 — 2026-12-19
+- AST false-positive calibration from the real-repo benchmark (BENCHMARK.md): AST-01 provenance now follows tuple unpacking, attribute weights (plan.normalized_weights), weight-building calls (normalize/process_weights/standings), and submit wrappers (_submit_weights, chain.set_weights); bare req.weights API passthrough does not count. AST-02 accepts timeouts on HTTP client/verbs, ClientTimeout/Timeout objects, asyncio.wait_for, process/thread join/wait, socket settimeout; test/.github/scripts files excluded from AST evidence. AST-03 ignores single-UID burn literals. Benchmark mean 85.0 -> 89.1 on the same 8 snapshots; AST-01 fails 7/8 -> 3/8, AST-02 7/8 -> 1/8. 14 tests; good example 100.0, bad 20.4 unchanged.
 ## 1.2.0 — 2026-12-18
 - V3 slice pulled forward: self-contained HTML report (`--format html`, all repo strings escaped, no scripts/external assets) and composite GitHub Action (`action.yml`: score output, step summary, min-score gate). 9 tests.
 ## 1.1.0 — 2026-12-18
