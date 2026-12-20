@@ -48,7 +48,7 @@ this well). It flags launch risks a human reviewer can verify in minutes.
 
 Built from scratch for the 2026 Bittensor Global Hackathon (HackQuest),
 Track 2: Developer Tools & Infrastructure, starting 2026-12-16.
-No pre-existing code. MIT licensed. Demo video and pitch: see PLAN.md.
+No pre-existing code. MIT licensed. Demo video: `demo/taopreflight-demo.mp4`, script in DEMO.md. Pitch: PLAN.md.
 
 ## Roadmap
 
