@@ -1,5 +1,8 @@
 name: TaoPreflight
 description: Evidence-linked launch-readiness audit for a Bittensor subnet repo. No keys, no network.
+branding:
+  icon: check-circle
+  color: green
 inputs:
   path:
     description: Path to the subnet repository to audit

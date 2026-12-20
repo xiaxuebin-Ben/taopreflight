@@ -24,7 +24,7 @@ a private repo before launch.
 - Calibrated on 8 real public subnet repos at pinned commits:
   mean 89.1, median 92.9. Hand-read false positives were fixed and
   documented in BENCHMARK.md, including the limits.
-- 27 unit tests, CI green, keyword-stuffing test proves docs alone
+- 31 unit tests, CI green, keyword-stuffing test proves docs alone
   cannot pass the AST checks.
 
 ## Who pays, eventually

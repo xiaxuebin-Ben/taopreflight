@@ -57,7 +57,7 @@ class Report:
             b["possible"] += c.weight
         return {
             "tool": "taopreflight",
-            "version": "1.4.0",
+            "version": "1.5.0",
             "target": self.target,
             "score": round(self.score, 1),
             "grade": self.grade,
@@ -445,11 +445,48 @@ class Auditor:
                  "Version the mechanism; miners need notice before scoring changes.")
 
 
-def audit(root: str | Path) -> Report:
+def audit(root: str | Path, ignore: set[str] | None = None) -> Report:
+    """Audit a repo. ``ignore`` lists check IDs to exclude from scoring
+    (e.g. from taopreflight.toml); ignored checks are reported as warn
+    with the reason recorded, never silently dropped."""
     root = Path(root)
     if not root.is_dir():
         raise NotADirectoryError(f"not a directory: {root}")
-    return Auditor(root).run()
+    rep = Auditor(root).run()
+    if ignore:
+        for c in rep.checks:
+            if c.id in ignore and c.status != "pass":
+                c.evidence = f"ignored via config (was {c.status}: {c.evidence})"
+                c.status = "warn"
+        possible = sum(c.weight for c in rep.checks)
+        earned = sum(c.earned for c in rep.checks)
+        rep.score = 100 * earned / possible if possible else 0
+        rep.grade = ("A" if rep.score >= 85 else "B" if rep.score >= 70
+                     else "C" if rep.score >= 55 else "D" if rep.score >= 40 else "F")
+    return rep
+
+
+def diff_reports(old: dict, new: Report) -> dict:
+    """Compare a saved JSON report (baseline) with a fresh audit."""
+    old_checks = {c["id"]: c for c in old.get("checks", [])}
+    fixed, regressed, changed = [], [], []
+    for c in new.checks:
+        o = old_checks.get(c.id)
+        if not o or o["status"] == c.status:
+            continue
+        entry = {"id": c.id, "title": c.title,
+                 "from": o["status"], "to": c.status}
+        changed.append(entry)
+        if o["status"] in ("fail", "warn") and c.status == "pass":
+            fixed.append(entry)
+        elif o["status"] == "pass" and c.status in ("fail", "warn"):
+            regressed.append(entry)
+    return {
+        "baseline_score": old.get("score"),
+        "score": round(new.score, 1),
+        "score_delta": round(new.score - old.get("score", 0), 1),
+        "fixed": fixed, "regressed": regressed, "changed": changed,
+    }
 
 
 def render_markdown(rep: Report) -> str:
@@ -486,10 +523,18 @@ def render_sarif(rep: Report) -> str:
             "level": "error" if c.status == "fail" else "warning",
             "message": {"text": f"{c.title}. Evidence: {c.evidence}. Fix: {c.fix}"},
         })
+    rules = [{"id": cid, "name": cid.replace("-", ""),
+              "shortDescription": {"text": title},
+              "fullDescription": {"text": f"{category} check, {weight} points. "
+                                          "Evidence-linked; see TaoPreflight README."},
+              "defaultConfiguration": {"level": "warning"}}
+             for cid, category, title, weight in CHECK_CATALOG]
     return json.dumps({
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.4.0"}},
+        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.5.0",
+                                      "informationUri": "https://github.com/xiaxuebin-Ben/taopreflight",
+                                      "rules": rules}},
                   "results": results}],
     }, indent=2)
 
@@ -535,7 +580,7 @@ code{{word-break:break-all}} footer{{color:#555;font-size:.9rem}}
 <table><tr><th>Category</th><th>Earned</th><th>Possible</th></tr>{cat_rows}</table>
 <h2>Findings (failures first)</h2>
 <table><tr><th>Status</th><th>ID</th><th>Check</th><th>Points</th><th>Evidence</th><th>Fix</th></tr>{rows}</table>
-<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.4.0; no keys, no network.</footer>
+<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.5.0; no keys, no network.</footer>
 </body></html>
 """
 

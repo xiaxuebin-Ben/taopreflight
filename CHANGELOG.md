@@ -1,4 +1,6 @@
 # Changelog
+## 1.5.0 — 2026-12-20
+- SARIF driver rule metadata for all 35 checks (GitHub code scanning ready). Baseline diff (`--baseline report.json`: score delta, fixed/regressed). Check ignore via `--ignore` or `taopreflight.toml`, downgraded to warn with reason recorded, never silently dropped. Live sample page `docs/index.html`, cover image, reproducible `scripts/benchmark.py`, Action branding. Tests 27 -> 31.
 ## 1.4.0 — 2026-12-20
 - Installable package (pyproject, `taopreflight` + `taopreflight-mcp` console scripts, still zero dependencies). MCP stdio server with one read-only `audit_subnet_repo` tool for coding agents. CLI `--version` and `--list-checks` (35-check catalog, test-synced). README rewritten (badges, correct clone/install, sample output); PITCH.md, SECURITY.md, expanded CONTRIBUTING.md; sample HTML reports in docs/. Tests 14 -> 27 (CLI exit codes, MCP protocol, empty/binary/syntax-error robustness).
 ## 1.3.0 — 2026-12-19

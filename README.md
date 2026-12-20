@@ -19,6 +19,7 @@ It audits repos that ship a miner and a validator, and checks the
 validator's scoring path in code, not just in prose.
 
 - **Demo video (24s):** [`demo/taopreflight-demo.mp4`](demo/taopreflight-demo.mp4) — script in [DEMO.md](DEMO.md)
+- **Live sample reports:** [`docs/index.html`](docs/index.html) (enable GitHub Pages on `docs/` for a public URL)
 - **Sample reports:** [`docs/sample-good.html`](docs/sample-good.html) (100.0/A) · [`docs/sample-bad.html`](docs/sample-bad.html) (20.4/F)
 - **Real-repo benchmark:** 8 public subnet repos, mean 89.1 — [BENCHMARK.md](BENCHMARK.md)
 - **Pitch / go-to-market:** [PITCH.md](PITCH.md)
@@ -53,7 +54,7 @@ Score: 20.4/100 (grade F) · 2 files scanned · 3 pass / 9 warn / 23 fail
   evidence: no set_weights call in parsed Python
   fix: Compute weights from measured scores in code, not only in docs.
 - [FAIL] SEC-01 No committed secrets / keys (0.0/6)
-  evidence: miner/miner.py:3 (hardcoded-api-key, value redacted)
+  evidence: miner/miner.py:1 (hardcoded-api-key, value redacted)
   fix: Remove secrets, rotate them, load from environment only.
 ```
 
@@ -122,6 +123,24 @@ python3 -m taopreflight.mcp_server     # or: taopreflight-mcp after pip install
 Agents can preflight a subnet repo before registration and get the
 structured JSON report back, secret values redacted.
 
+## Baseline diff and config
+
+```bash
+taopreflight . --format json --out baseline.json   # save before a refactor
+taopreflight . --baseline baseline.json            # score delta, fixed, regressed
+taopreflight . --ignore SEC-01                     # downgrade a check to warn, reason recorded
+```
+
+Or commit a `taopreflight.toml` in the audited repo:
+
+```toml
+[tool.taopreflight]
+ignore = ["SEC-01"]   # e.g. deterministic test-wallet fixtures; reason stays in the report
+```
+
+Ignored checks are never silently dropped: they become warnings with
+the original evidence preserved.
+
 ## What it does not do
 
 It does **not** rate whether an incentive mechanism is good — that
@@ -132,7 +151,7 @@ advice. It flags launch risks a human reviewer can verify in minutes.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 27 tests
+python3 -m unittest discover -s tests -v   # 31 tests
 python3 -m taopreflight examples/good-subnet --min-score 90
 ```
 

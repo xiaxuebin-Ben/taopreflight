@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from taopreflight import audit, render_html, render_markdown, render_sarif
-from taopreflight.audit import CHECK_CATALOG
+from taopreflight.audit import CHECK_CATALOG, diff_reports
 from taopreflight.__main__ import main as cli_main
 from taopreflight.mcp_server import handle as mcp_handle
 
@@ -218,6 +218,42 @@ class TestAudit(unittest.TestCase):
         text = (ROOT / "pyproject.toml").read_text()
         self.assertIn('taopreflight = "taopreflight.__main__:main"', text)
         self.assertIn("taopreflight-mcp", text)
+
+    def test_sarif_has_rule_metadata_for_all_checks(self):
+        sarif = json.loads(render_sarif(audit(ROOT / "examples" / "bad-subnet")))
+        rules = sarif["runs"][0]["tool"]["driver"]["rules"]
+        self.assertEqual(len(rules), 35)
+        self.assertEqual({r["id"] for r in rules},
+                         {c[0] for c in CHECK_CATALOG})
+
+    def test_ignore_downgrades_to_warn_with_reason(self):
+        rep = audit(ROOT / "examples" / "bad-subnet", ignore={"SEC-01"})
+        sec = next(c for c in rep.checks if c.id == "SEC-01")
+        self.assertEqual(sec.status, "warn")
+        self.assertIn("ignored via config", sec.evidence)
+        self.assertGreater(rep.score, 20.4)
+
+    def test_diff_reports_fixed_and_regressed(self):
+        old = audit(ROOT / "examples" / "bad-subnet").to_dict()
+        d = diff_reports(old, audit(ROOT / "examples" / "good-subnet"))
+        self.assertGreater(d["score_delta"], 70)
+        self.assertTrue(d["fixed"])
+        self.assertEqual(d["regressed"], [])
+        back = diff_reports(audit(ROOT / "examples" / "good-subnet").to_dict(),
+                            audit(ROOT / "examples" / "bad-subnet"))
+        self.assertTrue(back["regressed"])
+
+    def test_cli_baseline_and_ignore_flags(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / "base.json"
+            self.assertEqual(cli_main([str(ROOT / "examples" / "bad-subnet"),
+                                       "--format", "json", "--out", str(base)]), 0)
+            self.assertEqual(cli_main([str(ROOT / "examples" / "good-subnet"),
+                                       "--baseline", str(base)]), 0)
+            self.assertEqual(cli_main([str(ROOT / "examples" / "bad-subnet"),
+                                       "--ignore", "SEC-01,DOC-07",
+                                       "--format", "json"]), 0)
 
 
 if __name__ == "__main__":

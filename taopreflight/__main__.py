@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .audit import CHECK_CATALOG, audit, render_html, render_markdown, render_sarif
+from .audit import CHECK_CATALOG, audit, diff_reports, render_html, render_markdown, render_sarif
 
 
 def main(argv=None) -> int:
@@ -18,6 +18,12 @@ def main(argv=None) -> int:
     ap.add_argument("--out", help="write report to this file instead of stdout")
     ap.add_argument("--min-score", type=float, default=0,
                     help="exit 1 if score is below this (for CI gates)")
+    ap.add_argument("--baseline", metavar="REPORT.json",
+                    help="compare against a saved JSON report; prints score delta, "
+                         "fixed and regressed checks (JSON)")
+    ap.add_argument("--ignore", metavar="IDS", default="",
+                    help="comma-separated check IDs to downgrade to warn "
+                         "(also read from taopreflight.toml [tool.taopreflight] ignore)")
     ap.add_argument("--list-checks", action="store_true",
                     help="list all 35 checks with category and weight, then exit")
     ap.add_argument("--version", action="version",
@@ -35,11 +41,25 @@ def main(argv=None) -> int:
         return 0
     if not args.path:
         ap.error("path is required (or use --list-checks)")
+    ignore = {x.strip().upper() for x in args.ignore.split(",") if x.strip()}
+    cfg = Path(args.path) / "taopreflight.toml"
+    if cfg.is_file():
+        try:
+            import tomllib
+            data = tomllib.loads(cfg.read_text(encoding="utf-8"))
+            ignore |= {str(x).upper() for x in
+                       data.get("tool", {}).get("taopreflight", {}).get("ignore", [])}
+        except Exception as exc:  # config must never break the audit
+            print(f"warning: ignoring bad taopreflight.toml: {exc}", file=sys.stderr)
     try:
-        rep = audit(args.path)
+        rep = audit(args.path, ignore=ignore or None)
     except NotADirectoryError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if args.baseline:
+        old = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+        print(json.dumps(diff_reports(old, rep), indent=2))
+        return 1 if rep.score < args.min_score else 0
     out = {"md": render_markdown(rep),
            "json": json.dumps(rep.to_dict(), indent=2),
            "sarif": render_sarif(rep),
