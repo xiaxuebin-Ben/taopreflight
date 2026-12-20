@@ -5,6 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from taopreflight import audit, render_html, render_markdown, render_sarif
+from taopreflight.audit import CHECK_CATALOG
+from taopreflight.__main__ import main as cli_main
+from taopreflight.mcp_server import handle as mcp_handle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -131,6 +134,90 @@ class TestAudit(unittest.TestCase):
     def test_missing_dir_raises(self):
         with self.assertRaises(NotADirectoryError):
             audit(ROOT / "does-not-exist")
+
+    # --- v1.4: catalog, CLI, MCP, robustness ---------------------------
+    def test_catalog_matches_auditor(self):
+        rep = audit(ROOT / "examples" / "good-subnet")
+        live = [(c.id, c.category, c.title, c.weight) for c in rep.checks]
+        self.assertEqual(live, list(CHECK_CATALOG))
+
+    def test_cli_list_checks_and_version_paths(self):
+        self.assertEqual(cli_main(["--list-checks"]), 0)
+
+    def test_cli_min_score_gate_exit_codes(self):
+        good = str(ROOT / "examples" / "good-subnet")
+        bad = str(ROOT / "examples" / "bad-subnet")
+        self.assertEqual(cli_main([good, "--min-score", "90", "--format", "json"]), 0)
+        self.assertEqual(cli_main([bad, "--min-score", "70", "--format", "json"]), 1)
+
+    def test_cli_missing_path_exit_2(self):
+        self.assertEqual(cli_main([str(ROOT / "nope")]), 2)
+
+    def test_cli_out_writes_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "r.html"
+            code = cli_main([str(ROOT / "examples" / "bad-subnet"),
+                             "--format", "html", "--out", str(out)])
+            self.assertEqual(code, 0)
+            self.assertIn("/100", out.read_text())
+
+    def test_mcp_initialize_and_tools_list(self):
+        r = mcp_handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertEqual(r["result"]["serverInfo"]["name"], "taopreflight")
+        r = mcp_handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        self.assertEqual(r["result"]["tools"][0]["name"], "audit_subnet_repo")
+
+    def test_mcp_audit_call_and_gate(self):
+        r = mcp_handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                        "params": {"name": "audit_subnet_repo",
+                                   "arguments": {"path": str(ROOT / "examples" / "bad-subnet"),
+                                                 "min_score": 70}}})
+        self.assertFalse(r["result"]["isError"])
+        payload = json.loads(r["result"]["content"][1]["text"])
+        self.assertLess(payload["score"], 40)
+        self.assertFalse(payload["gate_pass"])
+        self.assertNotIn("sk-live", r["result"]["content"][1]["text"])
+
+    def test_mcp_bad_path_is_error_not_crash(self):
+        r = mcp_handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                        "params": {"name": "audit_subnet_repo",
+                                   "arguments": {"path": "/nonexistent-xyz"}}})
+        self.assertTrue(r["result"]["isError"])
+
+    def test_empty_dir_scores_low_not_crash(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            rep = audit(d)
+            self.assertLess(rep.score, 40)
+            self.assertEqual(len(rep.checks), 35)
+
+    def test_syntax_error_and_binary_files_do_not_crash(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "README.md").write_text("# x miner validator\n")
+            (root / "broken.py").write_text("def broken(:\n")
+            (root / "blob.py").write_bytes(b"\x00\xff" * 5000)
+            rep = audit(root)
+            self.assertEqual(len(rep.checks), 35)
+
+    def test_sarif_only_non_pass_and_rule_ids(self):
+        rep = audit(ROOT / "examples" / "good-subnet")
+        sarif = json.loads(render_sarif(rep))
+        self.assertEqual(sarif["runs"][0]["results"], [])
+
+    def test_score_bounds_and_grade_ladder(self):
+        for name in ("good-subnet", "bad-subnet"):
+            rep = audit(ROOT / "examples" / name)
+            self.assertGreaterEqual(rep.score, 0)
+            self.assertLessEqual(rep.score, 100)
+            self.assertIn(rep.grade, "ABCDF")
+
+    def test_pyproject_declares_console_scripts(self):
+        text = (ROOT / "pyproject.toml").read_text()
+        self.assertIn('taopreflight = "taopreflight.__main__:main"', text)
+        self.assertIn("taopreflight-mcp", text)
 
 
 if __name__ == "__main__":

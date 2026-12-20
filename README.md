@@ -1,69 +1,143 @@
-# TaoPreflight v1.3 — 35-check Bittensor subnet launch auditor, evidence-linked score, SARIF + CI gate, $0 no-key
+# TaoPreflight
 
-**Problem.** A subnet launch locks in an incentive mechanism and asks miners
-to spend registration TAO and hardware. Most launch failures a reviewer can
-see in the repo before launch: no scoring function, no anti-gaming story,
-committed keys, no tests, no testnet instructions, hardcoded weights.
-Existing tools monitor live subnets or simulate mechanisms. TaoPreflight
-audits the repository you are about to launch, before you pay to register.
+[![ci](https://github.com/xiaxuebin-Ben/taopreflight/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaxuebin-Ben/taopreflight/actions/workflows/ci.yml)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![zero dependencies](https://img.shields.io/badge/dependencies-0-green)
+![MIT](https://img.shields.io/badge/license-MIT-green)
 
-**What it does.** One command scans a subnet repo with 35 weighted checks in
-6 categories (docs, structure, incentive/gaming safety, security/keys,
-reliability, developer experience). Every finding cites `file:line` evidence
-or states exactly what is missing, plus a concrete fix. Output: Markdown,
-JSON, SARIF, or a self-contained HTML report for GitHub code scanning. `--min-score` turns it into a CI gate.
+**35-check Bittensor subnet launch auditor. Evidence-linked score, SARIF
+output, CI gate, MCP server. Zero dependencies, no wallet, no API key,
+no network.**
 
-Zero dependencies. No wallet. No API key. No network. Python 3.10+ stdlib only.
+A subnet launch locks in an incentive mechanism and asks miners to spend
+registration TAO and hardware. Most launch failures are visible in the
+repo before launch: no scoring function, no anti-gaming story, committed
+keys, no tests, no testnet instructions, hardcoded weights. Existing
+tools monitor live subnets or simulate mechanisms. TaoPreflight audits
+the repository you are about to launch, **before you pay to register**.
+It audits repos that ship a miner and a validator, and checks the
+validator's scoring path in code, not just in prose.
 
-## Quickstart / install
+- **Demo video (24s):** [`demo/taopreflight-demo.mp4`](demo/taopreflight-demo.mp4) — script in [DEMO.md](DEMO.md)
+- **Sample reports:** [`docs/sample-good.html`](docs/sample-good.html) (100.0/A) · [`docs/sample-bad.html`](docs/sample-bad.html) (20.4/F)
+- **Real-repo benchmark:** 8 public subnet repos, mean 89.1 — [BENCHMARK.md](BENCHMARK.md)
+- **Pitch / go-to-market:** [PITCH.md](PITCH.md)
+
+## Quickstart
 
 ```bash
-git clone <this-repo> && cd bittensor-hackquest
-python3 -m taopreflight examples/good-subnet   # 100.0/100 grade A
+git clone https://github.com/xiaxuebin-Ben/taopreflight.git
+cd taopreflight
+python3 -m taopreflight examples/good-subnet   # 100.0/100 grade A, 35/35 pass
 python3 -m taopreflight examples/bad-subnet    # 20.4/100 grade F, secret flagged (redacted)
-python3 -m taopreflight /path/to/your-subnet --format json
-python3 -m taopreflight /path/to/your-subnet --format html --out report.html
 python3 -m taopreflight /path/to/your-subnet --min-score 70   # CI gate, exit 1 below 70
-python3 -m unittest discover -s tests -v
 ```
 
-## Miner and validator
+Or install it (still zero dependencies, Python 3.10+ stdlib only):
 
-TaoPreflight is a developer tool (Track 2), not a subnet. It audits repos
-that contain a miner (axon/`forward`) and a validator (`dendrite`,
-`set_weights`, scoring). The bundled `examples/good-subnet` shows the
-miner/validator layout, testnet NetUID instructions, and incentive
-documentation the checks look for.
+```bash
+pip install git+https://github.com/xiaxuebin-Ben/taopreflight.git
+taopreflight /path/to/your-subnet --format html --out report.html
+taopreflight --list-checks     # all 35 checks, categories, weights
+taopreflight --version
+```
 
-## Incentive mechanism checks
+## What the output looks like
 
-The auditor verifies, with evidence: an explicit scoring function,
-anti-gaming/Sybil/collusion defences, miner-query timeouts, score
-normalisation before `set_weights`, no hardcoded weight vector, and a
-stated ground-truth/verification method. It does **not** rate whether a
-mechanism is good — that needs simulation and live data (other tools do
-this well). It flags launch risks a human reviewer can verify in minutes.
+```text
+# TaoPreflight report — examples/bad-subnet
+
+Score: 20.4/100 (grade F) · 2 files scanned · 3 pass / 9 warn / 23 fail
+
+- [FAIL] AST-01 Scoring output actually feeds set_weights (AST) (0.0/4)
+  evidence: no set_weights call in parsed Python
+  fix: Compute weights from measured scores in code, not only in docs.
+- [FAIL] SEC-01 No committed secrets / keys (0.0/6)
+  evidence: miner/miner.py:3 (hardcoded-api-key, value redacted)
+  fix: Remove secrets, rotate them, load from environment only.
+```
+
+Every finding cites `file:line` evidence or states exactly what is
+missing, plus a concrete fix. Formats: Markdown, JSON, SARIF (GitHub
+code scanning), self-contained HTML.
+
+## The 35 checks
+
+6 categories, 113 points: Documentation & onboarding (22), Subnet
+structure (21), Incentive & gaming safety (31), Security & keys (15),
+Reliability & operations (14), Developer experience (10).
+`taopreflight --list-checks` prints the full catalog.
+
+Three checks are **AST-structural**, not keyword matching — a README
+saying "timeout" or "scoring" earns nothing:
+
+- **AST-01** scoring output actually feeds `set_weights`, tracking
+  provenance through tuple unpacking, attribute weights
+  (`plan.normalized_weights`), weight-building calls, and submit
+  wrappers (`_submit_weights`, `chain.set_weights`). A bare
+  `req.weights` API passthrough does not count.
+- **AST-02** a timeout actually bounds miner/HTTP work: `timeout=` on
+  query/HTTP/async/process calls, `ClientTimeout` objects, socket
+  `settimeout`. Timeouts that only exist in tests do not count.
+- **AST-03** no literal weight vector reaches `set_weights`
+  (single-UID burn scripts excluded — that literal is the mechanism).
+
+## Calibrated on real subnet repos
+
+8 real public subnet repositories audited at pinned commits
+(2026-12-18 snapshots, re-audited after AST false-positive fixes):
+mean **89.1**, median 92.9, range 68.1–98.2, six of eight grade A.
+False positives found by hand-reading the flagged source were fixed,
+not hidden — full table, failure patterns, and limits in
+[BENCHMARK.md](BENCHMARK.md). It is a calibration exercise for the
+tool, not a quality ranking of the subnets.
+
+## Use it in CI (GitHub Action)
+
+```yaml
+- uses: actions/checkout@v4
+- uses: xiaxuebin-Ben/taopreflight@main
+  with:
+    min-score: "70"
+```
+
+The composite action (`action.yml`) outputs the score, writes the
+report to the step summary, and fails the job below `min-score`.
+SARIF output feeds GitHub code scanning:
+`taopreflight . --format sarif --out taopreflight.sarif`.
+
+## Use it from a coding agent (MCP)
+
+Zero-dependency MCP server over stdio, one read-only tool
+`audit_subnet_repo(path, min_score?)`:
+
+```bash
+python3 -m taopreflight.mcp_server     # or: taopreflight-mcp after pip install
+```
+
+```json
+{"mcpServers": {"taopreflight": {"command": "taopreflight-mcp"}}}
+```
+
+Agents can preflight a subnet repo before registration and get the
+structured JSON report back, secret values redacted.
+
+## What it does not do
+
+It does **not** rate whether an incentive mechanism is good — that
+needs simulation and live data, and other tools do it well. It is a
+static launch-readiness audit: not a security audit, not financial
+advice. It flags launch risks a human reviewer can verify in minutes.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests -v   # 27 tests
+python3 -m taopreflight examples/good-subnet --min-score 90
+```
 
 ## Hackathon disclosure
 
 Built from scratch for the 2026 Bittensor Global Hackathon (HackQuest),
 Track 2: Developer Tools & Infrastructure, starting 2026-12-16.
-No pre-existing code. MIT licensed. Demo video: `demo/taopreflight-demo.mp4`, script in DEMO.md. Pitch: PLAN.md.
-
-## Roadmap
-
-- V2 (done, 2026-12-19): AST structural checks (scoring feeds set_weights,
-  timeout actually passed, no literal weights), calibrated on 8 real subnet
-  repos — see BENCHMARK.md. Provenance follows tuple unpacking, attribute
-  weights, and submit wrappers; timeouts count on HTTP/async/process calls.
-- V3 (started 2026-12-18): GitHub Action (`action.yml`, composite, score
-  output + step summary) and self-contained HTML report done; diff mode next.
-  Usage in a subnet repo:
-  ```yaml
-  - uses: actions/checkout@v4
-  - uses: <owner>/taopreflight@v1
-    with: { min-score: "70" }
-  ```
-- V4: adversarial self-challenge — gaming-pattern checks from real
-  subnet incidents; weight-copy and centralisation red flags in code.
-- V5: opponent-gap pass, demo video, final submission polish.
+No pre-existing code. MIT licensed.

@@ -57,7 +57,7 @@ class Report:
             b["possible"] += c.weight
         return {
             "tool": "taopreflight",
-            "version": "1.3.0",
+            "version": "1.4.0",
             "target": self.target,
             "score": round(self.score, 1),
             "grade": self.grade,
@@ -489,7 +489,7 @@ def render_sarif(rep: Report) -> str:
     return json.dumps({
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.3.0"}},
+        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.4.0"}},
                   "results": results}],
     }, indent=2)
 
@@ -535,6 +535,46 @@ code{{word-break:break-all}} footer{{color:#555;font-size:.9rem}}
 <table><tr><th>Category</th><th>Earned</th><th>Possible</th></tr>{cat_rows}</table>
 <h2>Findings (failures first)</h2>
 <table><tr><th>Status</th><th>ID</th><th>Check</th><th>Points</th><th>Evidence</th><th>Fix</th></tr>{rows}</table>
-<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.3.0; no keys, no network.</footer>
+<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.4.0; no keys, no network.</footer>
 </body></html>
 """
+
+# Check catalog: (id, category, title, weight). Kept in sync with the
+# auditor output by tests/test_audit.py::test_catalog_matches_auditor.
+CHECK_CATALOG = [
+    ('DOC-01', 'Documentation & onboarding', 'README exists', 4),
+    ('DOC-02', 'Documentation & onboarding', 'README states the commodity / problem', 3),
+    ('DOC-03', 'Documentation & onboarding', 'README has install / quickstart steps', 3),
+    ('DOC-04', 'Documentation & onboarding', 'Miner run instructions documented', 3),
+    ('DOC-05', 'Documentation & onboarding', 'Validator run instructions documented', 3),
+    ('DOC-06', 'Documentation & onboarding', 'Incentive mechanism explained in docs', 3),
+    ('DOC-07', 'Documentation & onboarding', 'Open-source license file', 3),
+    ('STR-01', 'Subnet structure', 'Miner code present', 4),
+    ('STR-02', 'Subnet structure', 'Validator code present', 4),
+    ('STR-03', 'Subnet structure', 'Protocol / synapse defined', 3),
+    ('STR-04', 'Subnet structure', 'Bittensor SDK or chain client used', 3),
+    ('STR-05', 'Subnet structure', 'Automated tests present', 4),
+    ('STR-06', 'Subnet structure', 'CI workflow present', 3),
+    ('INC-01', 'Incentive & gaming safety', 'Scoring function is explicit', 4),
+    ('INC-02', 'Incentive & gaming safety', 'Anti-gaming / Sybil / collusion addressed', 4),
+    ('INC-03', 'Incentive & gaming safety', 'Timeouts on miner queries', 3),
+    ('INC-04', 'Incentive & gaming safety', 'Score normalisation / clipping', 3),
+    ('INC-05', 'Incentive & gaming safety', 'No hardcoded weight vector', 4),
+    ('INC-06', 'Incentive & gaming safety', 'Ground-truth / verification described', 3),
+    ('AST-01', 'Incentive & gaming safety', 'Scoring output actually feeds set_weights (AST)', 4),
+    ('AST-02', 'Incentive & gaming safety', 'Timeout actually bounds miner/HTTP work (AST)', 3),
+    ('AST-03', 'Incentive & gaming safety', 'No literal weight vector in AST', 3),
+    ('SEC-01', 'Security & keys', 'No committed secrets / keys', 6),
+    ('SEC-02', 'Security & keys', '.gitignore covers env/wallet files', 3),
+    ('SEC-03', 'Security & keys', 'Config via environment, not literals', 3),
+    ('SEC-04', 'Security & keys', 'No shell=True / eval / exec in code', 3),
+    ('OPS-01', 'Reliability & operations', 'Logging present', 3),
+    ('OPS-02', 'Reliability & operations', 'Error handling around chain/miner calls', 3),
+    ('OPS-03', 'Reliability & operations', 'Health / monitoring hook', 2),
+    ('OPS-04', 'Reliability & operations', 'Container / deployment definition', 3),
+    ('OPS-05', 'Reliability & operations', 'Dependencies declared', 3),
+    ('DX-01', 'Developer experience', 'Testnet / localnet instructions', 3),
+    ('DX-02', 'Developer experience', 'Example / demo entry point', 3),
+    ('DX-03', 'Developer experience', 'Contributing guide', 2),
+    ('DX-04', 'Developer experience', 'Changelog / version history', 2),
+]

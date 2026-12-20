@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taopreflight"
+version = "1.4.0"
+description = "Evidence-linked launch-readiness audit for Bittensor subnet repos. No keys, no network."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["bittensor", "subnet", "audit", "ci", "sarif", "mcp"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.scripts]
+taopreflight = "taopreflight.__main__:main"
+taopreflight-mcp = "taopreflight.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/xiaxuebin-Ben/taopreflight"
+Repository = "https://github.com/xiaxuebin-Ben/taopreflight"
+
+[tool.setuptools]
+packages = ["taopreflight"]
