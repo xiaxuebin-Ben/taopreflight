@@ -18,7 +18,7 @@ import sys
 from .audit import audit
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "taopreflight", "version": "1.5.0"}
+SERVER_INFO = {"name": "taopreflight", "version": "1.6.0"}
 
 TOOL = {
     "name": "audit_subnet_repo",

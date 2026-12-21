@@ -5,9 +5,58 @@ from pathlib import Path
 
 from . import __version__
 from .audit import CHECK_CATALOG, audit, diff_reports, render_html, render_markdown, render_sarif
+from .weights import check_weights, load_weights_file, render_weights_markdown
+
+
+def weights_main(argv) -> int:
+    """`taopreflight weights <file.json> [--prev <file.json>]` — runtime
+    gate for the vector about to reach set_weights. Exit 1 on any fail
+    (or any warn with --strict), 2 on unreadable/invalid input."""
+    ap = argparse.ArgumentParser(
+        prog="taopreflight weights",
+        description="Check a weight vector before set_weights: duplicate "
+                    "UIDs, NaN/negative weights, single-miner concentration, "
+                    "churn vs the previous epoch. No keys, no network.")
+    ap.add_argument("file", help="weights JSON: {uids, weights}, "
+                                 "[{uid, weight}], or {uid: weight}")
+    ap.add_argument("--prev", metavar="FILE.json",
+                    help="previous epoch's vector, for churn comparison")
+    ap.add_argument("--format", choices=["md", "json"], default="md")
+    ap.add_argument("--out", help="write report to this file instead of stdout")
+    ap.add_argument("--max-share", type=float, default=0.5,
+                    help="fail if one UID holds more than this share (default 0.5)")
+    ap.add_argument("--max-churn", type=float, default=0.5,
+                    help="fail if more than this share of emissions moved "
+                         "vs --prev (default 0.5)")
+    ap.add_argument("--strict", action="store_true",
+                    help="exit 1 on warnings too, not only failures")
+    args = ap.parse_args(argv)
+    try:
+        data = load_weights_file(args.file)
+        prev = load_weights_file(args.prev) if args.prev else None
+        rep = check_weights(data, prev, target=args.file,
+                            max_share=args.max_share, max_churn=args.max_churn)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    out = (json.dumps(rep.to_dict(), indent=2) if args.format == "json"
+           else render_weights_markdown(rep))
+    if args.out:
+        Path(args.out).write_text(out, encoding="utf-8")
+        print(f"{'OK' if rep.ok else 'DO NOT SUBMIT'} -> {args.out}")
+    else:
+        print(out)
+    if not rep.ok:
+        return 1
+    if args.strict and any(c.status == "warn" for c in rep.checks):
+        return 1
+    return 0
 
 
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "weights":
+        return weights_main(argv[1:])
     ap = argparse.ArgumentParser(
         prog="taopreflight",
         description="Launch-readiness audit for a Bittensor subnet repo. "

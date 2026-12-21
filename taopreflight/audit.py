@@ -57,7 +57,7 @@ class Report:
             b["possible"] += c.weight
         return {
             "tool": "taopreflight",
-            "version": "1.5.0",
+            "version": "1.6.0",
             "target": self.target,
             "score": round(self.score, 1),
             "grade": self.grade,
@@ -532,7 +532,7 @@ def render_sarif(rep: Report) -> str:
     return json.dumps({
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.5.0",
+        "runs": [{"tool": {"driver": {"name": "TaoPreflight", "version": "1.6.0",
                                       "informationUri": "https://github.com/xiaxuebin-Ben/taopreflight",
                                       "rules": rules}},
                   "results": results}],
@@ -580,7 +580,7 @@ code{{word-break:break-all}} footer{{color:#555;font-size:.9rem}}
 <table><tr><th>Category</th><th>Earned</th><th>Possible</th></tr>{cat_rows}</table>
 <h2>Findings (failures first)</h2>
 <table><tr><th>Status</th><th>ID</th><th>Check</th><th>Points</th><th>Evidence</th><th>Fix</th></tr>{rows}</table>
-<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.5.0; no keys, no network.</footer>
+<footer>{esc(d['disclaimer'])} Generated offline by TaoPreflight 1.6.0; no keys, no network.</footer>
 </body></html>
 """
 

@@ -1,4 +1,6 @@
 # Changelog
+## 1.6.0 — 2026-12-21
+- Runtime weight-vector gate: `taopreflight weights <file.json> [--prev <file.json>]` checks the vector about to reach set_weights — WGT-01 duplicate/invalid UIDs, WGT-02 NaN/infinite/negative/non-numeric weights named by UID, WGT-03 empty/unnormalised vector, WGT-04 single-miner concentration (top share + effective miners, `--max-share`), WGT-05 churn vs previous epoch (emissions moved, entered/dropped UIDs, largest swing, `--max-churn`). Accepts {uids,weights} / [{uid,weight}] / {uid:weight}; exit 1 on fail (warnings too with `--strict`), 2 on invalid input; `check_weights` library API; example vectors in examples/. Tests 31 -> 44.
 ## 1.5.0 — 2026-12-20
 - SARIF driver rule metadata for all 35 checks (GitHub code scanning ready). Baseline diff (`--baseline report.json`: score delta, fixed/regressed). Check ignore via `--ignore` or `taopreflight.toml`, downgraded to warn with reason recorded, never silently dropped. Live sample page `docs/index.html`, cover image, reproducible `scripts/benchmark.py`, Action branding. Tests 27 -> 31.
 ## 1.4.0 — 2026-12-20

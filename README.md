@@ -123,6 +123,26 @@ python3 -m taopreflight.mcp_server     # or: taopreflight-mcp after pip install
 Agents can preflight a subnet repo before registration and get the
 structured JSON report back, secret values redacted.
 
+## Runtime weight-vector gate
+
+The repo audit checks scoring code exists. The `weights` subcommand
+checks the vector that code produced, right before `set_weights`:
+
+```bash
+taopreflight weights epoch-42.json --prev epoch-41.json   # exit 1 = do not submit
+taopreflight weights examples/weights-bad.json            # duplicate UID, NaN, negative
+```
+
+Five checks (WGT-01…05), same evidence-plus-fix style: duplicate or
+invalid UIDs, NaN/infinite/negative/non-numeric weights (named by UID),
+empty or unnormalised vector, single-miner concentration (top share +
+effective-miner count, `--max-share` to tune), and churn vs the
+previous epoch (`--prev`: share of emissions moved, UIDs entered/
+dropped, largest swing; `--max-churn` to tune). Accepts
+`{uids, weights}`, `[{uid, weight}]`, or `{uid: weight}` JSON.
+`--strict` also fails on warnings; invalid input exits 2. Library use:
+`from taopreflight import check_weights`.
+
 ## Baseline diff and config
 
 ```bash
@@ -151,7 +171,7 @@ advice. It flags launch risks a human reviewer can verify in minutes.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 31 tests
+python3 -m unittest discover -s tests -v   # 44 tests
 python3 -m taopreflight examples/good-subnet --min-score 90
 ```
 
