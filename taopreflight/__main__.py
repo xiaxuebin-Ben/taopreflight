@@ -5,7 +5,8 @@ from pathlib import Path
 
 from . import __version__
 from .audit import CHECK_CATALOG, audit, diff_reports, render_html, render_markdown, render_sarif
-from .weights import check_weights, load_weights_file, render_weights_markdown
+from .weights import (check_weights, load_weights_file, render_fix_markdown,
+                      render_weights_markdown, simulate_weights)
 
 
 def weights_main(argv) -> int:
@@ -30,17 +31,52 @@ def weights_main(argv) -> int:
                          "vs --prev (default 0.5)")
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 on warnings too, not only failures")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--fix", action="store_true",
+                      help="repair the vector: merge duplicate UIDs, drop "
+                           "NaN/infinite/negative weights, normalise, cap "
+                           "concentration at --max-share and redistribute; "
+                           "prints every change plus the fixed JSON")
+    mode.add_argument("--simulate", action="store_true",
+                      help="dry-run preview of --fix: before/after top "
+                           "share, effective miners and churn; writes nothing")
+    ap.add_argument("--fix-out", metavar="FILE.json",
+                    help="with --fix, write the fixed vector JSON to this file")
     args = ap.parse_args(argv)
+    if args.fix_out and not args.fix:
+        ap.error("--fix-out requires --fix (use --simulate for a dry run)")
     try:
         data = load_weights_file(args.file)
         prev = load_weights_file(args.prev) if args.prev else None
-        rep = check_weights(data, prev, target=args.file,
-                            max_share=args.max_share, max_churn=args.max_churn)
+        if args.fix or args.simulate:
+            sim = simulate_weights(data, prev, target=args.file,
+                                   max_share=args.max_share,
+                                   max_churn=args.max_churn)
+            rep = sim["after"]
+            if args.format == "json":
+                payload = {"tool": "taopreflight", "mode": "weights",
+                           "simulated": bool(args.simulate),
+                           "before": sim["before"].to_dict(),
+                           "after": rep.to_dict(),
+                           "fix": sim["fix"].to_dict()}
+                out = json.dumps(payload, indent=2)
+            else:
+                out = (render_weights_markdown(sim["before"]) + "\n"
+                       + render_fix_markdown(sim, simulated=bool(args.simulate)))
+            if args.fix and args.fix_out:
+                Path(args.fix_out).write_text(
+                    json.dumps(sim["fix"].vector, indent=2) + "\n",
+                    encoding="utf-8")
+                out += f"\nfixed vector -> {args.fix_out}\n"
+        else:
+            rep = check_weights(data, prev, target=args.file,
+                                max_share=args.max_share,
+                                max_churn=args.max_churn)
+            out = (json.dumps(rep.to_dict(), indent=2) if args.format == "json"
+                   else render_weights_markdown(rep))
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    out = (json.dumps(rep.to_dict(), indent=2) if args.format == "json"
-           else render_weights_markdown(rep))
     if args.out:
         Path(args.out).write_text(out, encoding="utf-8")
         print(f"{'OK' if rep.ok else 'DO NOT SUBMIT'} -> {args.out}")

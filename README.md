@@ -143,6 +143,26 @@ dropped, largest swing; `--max-churn` to tune). Accepts
 `--strict` also fails on warnings; invalid input exits 2. Library use:
 `from taopreflight import check_weights`.
 
+It can also repair the vector, not only report on it:
+
+```bash
+taopreflight weights epoch-42.json --simulate --prev epoch-41.json  # dry run, writes nothing
+taopreflight weights epoch-42.json --fix --fix-out epoch-42-fixed.json
+```
+
+`--simulate` previews the repair: before/after verdict, top share,
+effective miners and churn, plus every change it would make.
+`--fix` applies it — duplicate UIDs merged (summed), invalid UIDs and
+NaN/infinite/negative/non-numeric weights dropped, total normalised
+to 1, and any miner above `--max-share` capped with the excess
+redistributed to the rest in proportion to their shares (repeated
+until nobody is over the cap). The fixed JSON goes to stdout, or to
+`--fix-out FILE`. An all-zero/unsalvageable vector exits 2 instead of
+inventing weights; a cap that is mathematically unreachable (e.g. one
+miner, 50% cap) is flagged for manual review, never faked. Exit code
+reflects the repaired vector. Library use:
+`from taopreflight import fix_weights, simulate_weights`.
+
 ## Baseline diff and config
 
 ```bash
@@ -171,7 +191,7 @@ advice. It flags launch risks a human reviewer can verify in minutes.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 44 tests
+python3 -m unittest discover -s tests -v   # 50 tests
 python3 -m taopreflight examples/good-subnet --min-score 90
 ```
 

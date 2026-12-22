@@ -134,3 +134,84 @@ class TestWeights(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFixAndSimulate(unittest.TestCase):
+    def test_fix_merges_drops_and_normalises(self):
+        from taopreflight import fix_weights
+        fix = fix_weights([{"uid": 3, "weight": 0.3}, {"uid": 3, "weight": 0.1},
+                           {"uid": 7, "weight": -0.2},
+                           {"uid": 9, "weight": float("nan")},
+                           {"uid": 12, "weight": float("inf")},
+                           {"uid": "x", "weight": 0.5},
+                           {"uid": 21, "weight": 0.6}])
+        self.assertEqual(fix.vector["uids"], [3, 21])
+        self.assertAlmostEqual(sum(fix.vector["weights"]), 1.0, places=6)
+        joined = " ".join(fix.changes)
+        for needle in ("merged 2 entries for UID 3", "negative", "NaN",
+                       "infinite", "invalid UID"):
+            self.assertIn(needle, joined)
+
+    def test_fix_caps_and_redistributes_proportionally(self):
+        from taopreflight import check_weights, fix_weights
+        fix = fix_weights({"uids": [1, 2, 3], "weights": [0.8, 0.15, 0.05]})
+        self.assertEqual(fix.vector["weights"], [0.5, 0.375, 0.125])
+        self.assertEqual(fix.capped, [1])
+        self.assertTrue(check_weights(fix.vector, {"uids": [1, 2, 3], "weights": [0.4, 0.35, 0.25]}).ok)
+
+    def test_fix_cap_cascades_to_second_miner(self):
+        from taopreflight import fix_weights
+        # capping UID 1 pushes UID 2 over a tight cap; water-filling must
+        # cap it too and still sum to 1
+        fix = fix_weights({"uids": [1, 2, 3, 4],
+                           "weights": [0.7, 0.2, 0.05, 0.05]},
+                          max_share=0.3)
+        self.assertTrue(all(w <= 0.3 + 1e-9 for w in fix.vector["weights"]))
+        self.assertAlmostEqual(sum(fix.vector["weights"]), 1.0, places=6)
+        self.assertEqual(sorted(fix.capped), [1, 2])
+
+    def test_fix_unreachable_cap_and_unsalvageable(self):
+        from taopreflight import fix_weights
+        fix = fix_weights({"uids": [3], "weights": [2.0]})
+        self.assertEqual(fix.vector["weights"], [1.0])
+        self.assertIn("unreachable", " ".join(fix.changes))
+        for bad in ({"uids": [1, 2], "weights": [0.0, -1.0]},
+                    [{"uid": 1, "weight": float("nan")}]):
+            with self.assertRaises(ValueError):
+                fix_weights(bad)
+
+    def test_simulate_before_after_metrics(self):
+        from taopreflight import render_fix_markdown, simulate_weights
+        sim = simulate_weights({"uids": [1, 2, 3], "weights": [0.8, 0.15, 0.05]},
+                               {"uids": [1, 2, 3], "weights": [0.4, 0.35, 0.25]})
+        self.assertFalse(sim["before"].ok)
+        self.assertTrue(sim["after"].ok)
+        self.assertGreater(sim["after"].effective_miners,
+                           sim["before"].effective_miners)
+        self.assertLess(sim["after"].churn, sim["before"].churn)
+        md = render_fix_markdown(sim, simulated=True)
+        self.assertIn("dry run, nothing written", md)
+        self.assertIn("80.0%", md)
+        self.assertIn("50.0%", md)
+
+    def test_cli_fix_simulate_and_fix_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "w.json"
+            src.write_text(json.dumps(
+                {"uids": [1, 1, 2, 3], "weights": [0.6, 0.2, 0.15, 0.05]}))
+            prev = Path(d) / "prev.json"
+            prev.write_text(json.dumps(
+                {"uids": [1, 2, 3], "weights": [0.4, 0.35, 0.25]}))
+            self.assertEqual(cli_main(["weights", str(src), "--simulate",
+                                       "--prev", str(prev)]), 0)
+            self.assertEqual(cli_main(["weights", str(src), "--simulate",
+                                       "--format", "json"]), 0)
+            out = Path(d) / "fixed.json"
+            self.assertEqual(cli_main(["weights", str(src), "--fix",
+                                       "--fix-out", str(out)]), 0)
+            fixed = json.loads(out.read_text())
+            self.assertEqual(fixed["uids"], [1, 2, 3])
+            self.assertAlmostEqual(sum(fixed["weights"]), 1.0, places=6)
+            # unsalvageable input exits 2, never writes a fake fix
+            src.write_text(json.dumps({"uids": [1], "weights": [0.0]}))
+            self.assertEqual(cli_main(["weights", str(src), "--fix"]), 2)

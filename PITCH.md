@@ -24,7 +24,7 @@ a private repo before launch.
 - Calibrated on 8 real public subnet repos at pinned commits:
   mean 89.1, median 92.9. Hand-read false positives were fixed and
   documented in BENCHMARK.md, including the limits.
-- 44 unit tests, CI green, keyword-stuffing test proves docs alone
+- 50 unit tests, CI green, keyword-stuffing test proves docs alone
   cannot pass the AST checks.
 - Runtime gate too: `taopreflight weights` checks the actual vector
   before set_weights (duplicate UIDs, NaN/negative weights, one miner
