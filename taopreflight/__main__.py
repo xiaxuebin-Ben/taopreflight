@@ -5,8 +5,37 @@ from pathlib import Path
 
 from . import __version__
 from .audit import CHECK_CATALOG, audit, diff_reports, render_html, render_markdown, render_sarif
+from .probe import DEFAULT_ENDPOINT, probe_endpoint, render_probe_markdown
 from .weights import (check_weights, load_weights_file, render_fix_markdown,
                       render_weights_markdown, simulate_weights)
+
+
+def probe_main(argv) -> int:
+    """`taopreflight probe [--endpoint URL]` — the only network command.
+    Read-only JSON-RPC liveness + epoch fingerprint of a public Subtensor
+    endpoint. Exit 0 reachable, 2 unreachable/invalid. The audit and
+    weights paths never call this."""
+    ap = argparse.ArgumentParser(
+        prog="taopreflight probe",
+        description="Read-only probe of a public Subtensor endpoint: "
+                    "chain, head block, sync state, epoch fingerprint. "
+                    "No wallet, no key, no transaction. This is the only "
+                    "TaoPreflight command that uses the network, and only "
+                    "when you run it.")
+    ap.add_argument("--endpoint", default=DEFAULT_ENDPOINT,
+                    help=f"http(s) JSON-RPC endpoint (default {DEFAULT_ENDPOINT})")
+    ap.add_argument("--timeout", type=float, default=10.0,
+                    help="per-call timeout in seconds (default 10)")
+    ap.add_argument("--format", choices=["md", "json"], default="md")
+    args = ap.parse_args(argv)
+    try:
+        result = probe_endpoint(args.endpoint, timeout=args.timeout)
+    except Exception as exc:  # unreachable endpoint is a finding, not a crash
+        print(f"probe failed: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2) if args.format == "json"
+          else render_probe_markdown(result))
+    return 0
 
 
 def weights_main(argv) -> int:
@@ -93,6 +122,8 @@ def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "weights":
         return weights_main(argv[1:])
+    if argv and argv[0] == "probe":
+        return probe_main(argv[1:])
     ap = argparse.ArgumentParser(
         prog="taopreflight",
         description="Launch-readiness audit for a Bittensor subnet repo. "
