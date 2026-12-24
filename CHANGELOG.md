@@ -1,5 +1,5 @@
 # Changelog
-## Unreleased
+## 1.8.0 — 2026-12-24
 - Optional read-only endpoint probe: `taopreflight probe [--endpoint URL] [--format json]` — the only network command, runs only when typed. Three read-only JSON-RPC calls (system_chain, system_health, chain_getHeader) report chain, head block, peers, sync state and an epoch fingerprint (endpoint + chain + head) for launch tickets. No wallet, no key, no transaction; audit and weights paths stay offline. Unreachable endpoint exits 2. Tests 50 -> 56.
 - README/PITCH/dashboard: subtitle and comparison table separating repo-code audit (before registration) from live-chain simulation/monitoring (after launch); verifiable-numbers table; dashboard + report screenshots in docs/.
 ## 1.7.0 — 2026-12-22
