@@ -5,23 +5,57 @@
 ![zero dependencies](https://img.shields.io/badge/dependencies-0-green)
 ![MIT](https://img.shields.io/badge/license-MIT-green)
 
-**35-check Bittensor subnet launch auditor. Evidence-linked score, SARIF
-output, CI gate, MCP server. Zero dependencies, no wallet, no API key,
-no network.**
+*The repo auditor. It reads your subnet code before you pay to
+register — not a live-chain monitor.*
+
+**35-check Bittensor subnet repo auditor. Evidence-linked score, SARIF
+output, CI gate, MCP server. Zero dependencies, no wallet, no API key.
+The audit runs offline; the only network command is the explicit
+read-only `probe` subcommand.**
+
+![TaoPreflight dashboard: verifiable numbers and the two-preflights
+comparison](docs/dashboard.png)
+
+```bash
+pip install taopreflight   # v1.7.0 on PyPI, Python 3.10+ stdlib only
+taopreflight /path/to/your-subnet
+```
 
 A subnet launch locks in an incentive mechanism and asks miners to spend
 registration TAO and hardware. Most launch failures are visible in the
 repo before launch: no scoring function, no anti-gaming story, committed
-keys, no tests, no testnet instructions, hardcoded weights. Existing
-tools monitor live subnets or simulate mechanisms. TaoPreflight audits
-the repository you are about to launch, **before you pay to register**.
-It audits repos that ship a miner and a validator, and checks the
-validator's scoring path in code, not just in prose.
+keys, no tests, no testnet instructions, hardcoded weights.
+
+Plenty of tools watch live subnets or simulate incentive outcomes from
+chain data. Useful work, different question. They start from a subnet
+that already exists. TaoPreflight starts earlier: it audits the
+repository you are about to launch, **before you pay to register**, and
+checks the validator's scoring path in code, not just in prose. Three
+AST checks trace where the weights actually come from — a README that
+says "scoring" earns nothing if no scoring output reaches
+`set_weights`. After launch, the same tool gates each epoch's weight
+vector, with `--simulate` to preview a repair and `--fix` to apply it.
+
+|  | TaoPreflight (this tool) | Live-chain simulators / monitors |
+|---|---|---|
+| Input | your repo's code | chain data from a subnet that already exists |
+| When | before registration, before TAO is spent | after launch, while it runs |
+| Question | does the validator code actually compute weights from scores? | what did emissions do, what might they do next? |
+| Network | audit offline; optional read-only `probe` | live endpoint required |
+
+Numbers you can check yourself, no trust needed:
+
+| Claim | Value | How to verify |
+|---|---|---|
+| Real-repo benchmark | 8 public subnet repos, mean 89.1, median 92.9 (2026-12-18 snapshots, pinned commits) | [BENCHMARK.md](BENCHMARK.md) — re-run the audit at the same commits |
+| Unit tests | 56, all passing (2026-12-24) | `python3 -m unittest discover -s tests` |
+| Release | v1.7.0 on PyPI | `pip install taopreflight` |
+| Examples | clean subnet 100.0/A, broken subnet 20.4/F | sample reports below, real tool output |
 
 - **Demo video (24s):** [`demo/taopreflight-demo.mp4`](demo/taopreflight-demo.mp4) — script in [DEMO.md](DEMO.md)
-- **Live sample reports:** [`docs/index.html`](docs/index.html) (enable GitHub Pages on `docs/` for a public URL)
+- **Dashboard + sample reports:** https://xiaxuebin-ben.github.io/taopreflight/ ([`docs/index.html`](docs/index.html))
 - **Sample reports:** [`docs/sample-good.html`](docs/sample-good.html) (100.0/A) · [`docs/sample-bad.html`](docs/sample-bad.html) (20.4/F)
-- **Real-repo benchmark:** 8 public subnet repos, mean 89.1 — [BENCHMARK.md](BENCHMARK.md)
+- **Report screenshot:** [`docs/report-bad.png`](docs/report-bad.png)
 - **Pitch / go-to-market:** [PITCH.md](PITCH.md)
 
 ## Quickstart
@@ -34,10 +68,10 @@ python3 -m taopreflight examples/bad-subnet    # 20.4/100 grade F, secret flagge
 python3 -m taopreflight /path/to/your-subnet --min-score 70   # CI gate, exit 1 below 70
 ```
 
-Or install it (still zero dependencies, Python 3.10+ stdlib only):
+Or install it from PyPI (still zero dependencies, Python 3.10+ stdlib only):
 
 ```bash
-pip install git+https://github.com/xiaxuebin-Ben/taopreflight.git
+pip install taopreflight
 taopreflight /path/to/your-subnet --format html --out report.html
 taopreflight --list-checks     # all 35 checks, categories, weights
 taopreflight --version
@@ -163,6 +197,22 @@ miner, 50% cap) is flagged for manual review, never faked. Exit code
 reflects the repaired vector. Library use:
 `from taopreflight import fix_weights, simulate_weights`.
 
+## Optional endpoint probe (the only network command)
+
+```bash
+taopreflight probe                                # public finney endpoint
+taopreflight probe --endpoint https://your-node.example --format json
+```
+
+Read-only JSON-RPC (`system_chain`, `system_health`,
+`chain_getHeader`): chain name, head block, peer count, sync state, and
+an epoch fingerprint (endpoint + chain + head) you can pin in a launch
+ticket and re-probe to diff. No wallet, no key, no transaction, and
+nothing about your repo leaves the machine. It runs only when you type
+`probe`; the audit and the weights gate never touch the network.
+Unreachable endpoint exits 2. (In the repo now; lands in the next PyPI
+release after v1.7.0.)
+
 ## Baseline diff and config
 
 ```bash
@@ -191,7 +241,7 @@ advice. It flags launch risks a human reviewer can verify in minutes.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 50 tests
+python3 -m unittest discover -s tests -v   # 56 tests
 python3 -m taopreflight examples/good-subnet --min-score 90
 ```
 
