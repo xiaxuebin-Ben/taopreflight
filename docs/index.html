@@ -13,15 +13,30 @@ pre{background:#111;color:#eee;padding:1rem;overflow-x:auto;border-radius:.5rem}
 @media (prefers-color-scheme:dark){body{background:#111;color:#eee}th,td{border-color:#444}}
 </style></head><body>
 <h1>TaoPreflight</h1>
-<p><strong>35-check Bittensor subnet launch auditor.</strong> Evidence-linked
+<p><em>The repo auditor. It reads your subnet code before you pay to
+register — not a live-chain monitor.</em></p>
+<p><strong>35-check Bittensor subnet repo auditor.</strong> Evidence-linked
 score, SARIF output, CI gate, MCP server. Zero dependencies, no wallet,
-no API key, no network. Calibrated on 8 real subnet repos (mean 89.1).</p>
-<pre>git clone https://github.com/xiaxuebin-Ben/taopreflight.git
-cd taopreflight
-python3 -m taopreflight /path/to/your-subnet --min-score 70</pre>
+no API key. The audit runs offline; the only network command is the
+explicit read-only <code>probe</code> subcommand.</p>
+<pre>pip install taopreflight   # v1.7.0 on PyPI
+taopreflight /path/to/your-subnet --min-score 70</pre>
 <p><a href="https://github.com/xiaxuebin-Ben/taopreflight">GitHub repo</a> ·
 <a href="https://github.com/xiaxuebin-Ben/taopreflight/blob/main/BENCHMARK.md">Benchmark</a> ·
-<a href="https://github.com/xiaxuebin-Ben/taopreflight/blob/main/demo/taopreflight-demo.mp4">Demo video</a></p>
+<a href="https://github.com/xiaxuebin-Ben/taopreflight/blob/main/demo/taopreflight-demo.mp4">Demo video (24s)</a> ·
+<a href="https://pypi.org/project/taopreflight/">PyPI</a></p>
+<h2>Numbers you can check yourself</h2>
+<table><tr><th>Claim</th><th>Value</th><th>How to verify</th></tr>
+<tr><td>Real-repo benchmark</td><td>8 public subnet repos, mean 89.1, median 92.9 (2026-12-18 snapshots, pinned commits)</td><td>BENCHMARK.md — re-run the audit at the same commits</td></tr>
+<tr><td>Unit tests</td><td>56, all passing (2026-12-24)</td><td><code>python3 -m unittest discover -s tests</code></td></tr>
+<tr><td>Release</td><td>v1.7.0 on PyPI</td><td><code>pip install taopreflight</code></td></tr>
+<tr><td>Examples</td><td>clean subnet 100.0/A, broken subnet 20.4/F</td><td>sample reports below, real tool output</td></tr></table>
+<h2>Two different "preflights"</h2>
+<table><tr><th></th><th>TaoPreflight (this tool)</th><th>Live-chain simulators / monitors</th></tr>
+<tr><td>Input</td><td>your repo's code</td><td>chain data from a subnet that already exists</td></tr>
+<tr><td>When</td><td>before registration, before TAO is spent</td><td>after launch, while it runs</td></tr>
+<tr><td>Question</td><td>does the validator code actually compute weights from scores?</td><td>what did emissions do, what might they do next?</td></tr>
+<tr><td>Network</td><td>audit offline; optional read-only <code>probe</code></td><td>live endpoint required</td></tr></table>
 <h2>Sample reports (real tool output)</h2>
 <button onclick="show('good')">Clean subnet — 100.0/A</button>
 <button onclick="show('bad')">Broken subnet — 20.4/F</button>
