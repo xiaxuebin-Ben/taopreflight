@@ -7,4 +7,4 @@ __all__ = ["CHECK_CATALOG", "Report", "audit", "diff_reports", "render_html",
            "render_markdown", "render_sarif", "WeightReport", "check_weights",
            "load_weights_file", "render_weights_markdown", "FixResult",
            "fix_weights", "simulate_weights", "render_fix_markdown"]
-__version__ = "1.7.0"
+__version__ = "1.8.0"
