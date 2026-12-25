@@ -27,6 +27,42 @@ Category averages (% of possible points): Reliability & operations 93.3,
 Subnet structure 91.7, Security & keys 90.0, Documentation & onboarding
 89.8, Developer experience 83.8, Incentive & gaming safety 86.3 (1.2.0: 71.4).
 
+## Per-check fail rates (1.3.0, 2026-12-18 snapshots, n=8)
+
+Fail counts from the table above. Checks not listed failed in 0/8 repos
+(22 of 35). Reproduce with one command (clones the pinned commits,
+audit itself offline, prints this table plus warn rates):
+
+    python3 scripts/benchmark.py
+
+| Check | Fail | Rate |
+|---|---|---|
+| AST-01 scoring feeds set_weights | 3/8 | 37.5% |
+| DOC-02 README states commodity/problem | 3/8 | 37.5% |
+| INC-01 explicit scoring function | 3/8 | 37.5% |
+| AST-02 timeout bounds work | 1/8 | 12.5% |
+| DOC-03 install steps | 1/8 | 12.5% |
+| DOC-06 incentive explained | 1/8 | 12.5% |
+| DOC-07 license file | 1/8 | 12.5% |
+| INC-02 anti-gaming addressed | 1/8 | 12.5% |
+| INC-04 score normalisation | 1/8 | 12.5% |
+| OPS-01 logging present | 1/8 | 12.5% |
+| SEC-01 no committed secrets | 1/8 | 12.5% |
+| STR-01 miner code present | 1/8 | 12.5% |
+| STR-05 automated tests | 1/8 | 12.5% |
+| other 22 checks | 0/8 each | 0% |
+
+Small n. One repo is 12.5 points. Read these as calibration signals,
+not population rates.
+
+False-positive accounting, hand-checked only: four surprising failures
+were read in source (see Spot-checks). One was a likely false positive
+(SEC-01 test-wallet fixture, 1 of 1 SEC-01 fails). Two were systematic
+AST false negatives in 1.2.0 (AST-01 7/8 fail, AST-02 7/8 fail), fixed
+in 1.3.0 (3/8 and 1/8). One AST-03 burn-script false positive, fixed.
+No full-sample false-positive rate is claimed: only the four flagged
+findings were hand-read, not all 280 check outcomes (35 x 8).
+
 ## Common failure patterns
 
 Fail counts across the 8 repos:

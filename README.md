@@ -48,8 +48,8 @@ Numbers you can check yourself, no trust needed:
 | Claim | Value | How to verify |
 |---|---|---|
 | Real-repo benchmark | 8 public subnet repos, mean 89.1, median 92.9 (2026-12-18 snapshots, pinned commits) | [BENCHMARK.md](BENCHMARK.md) — re-run the audit at the same commits |
-| Unit tests | 56, all passing (2026-12-24) | `python3 -m unittest discover -s tests` |
-| Release | v1.7.0 on PyPI | `pip install taopreflight` |
+| Unit tests | 58, all passing (2026-12-25) | `python3 -m unittest discover -s tests` |
+| Release | v1.8.0 on PyPI (verified 2026-12-25) | `pip install taopreflight` |
 | Examples | clean subnet 100.0/A, broken subnet 20.4/F | sample reports below, real tool output |
 
 - **Demo video (24s):** [`demo/taopreflight-demo.mp4`](demo/taopreflight-demo.mp4) — script in [DEMO.md](DEMO.md)
@@ -124,8 +124,12 @@ saying "timeout" or "scoring" earns nothing:
 mean **89.1**, median 92.9, range 68.1–98.2, six of eight grade A.
 False positives found by hand-reading the flagged source were fixed,
 not hidden — full table, failure patterns, and limits in
-[BENCHMARK.md](BENCHMARK.md). It is a calibration exercise for the
-tool, not a quality ranking of the subnets.
+[BENCHMARK.md](BENCHMARK.md), including per-check fail rates
+(AST-01/DOC-02/INC-01 fail 3/8; 22 of 35 checks fail 0/8) and the
+hand-checked false-positive accounting. One command reproduces it at
+the pinned commits: `python3 scripts/benchmark.py`. It is a
+calibration exercise for the tool, not a quality ranking of the
+subnets.
 
 ## Use it in CI (GitHub Action)
 
@@ -241,7 +245,7 @@ advice. It flags launch risks a human reviewer can verify in minutes.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 56 tests
+python3 -m unittest discover -s tests -v   # 58 tests
 python3 -m taopreflight examples/good-subnet --min-score 90
 ```
 
